@@ -42,7 +42,7 @@ afterEvaluate {
 
                 groupId = "com.github.Frank97129" // 依赖库的组 ID
                 artifactId = "Easy-Login"  // 依赖库名称
-                version = "1.0.6" // 版本号
+                version = "1.0.8" // 版本号
             }
         }
     }
@@ -56,7 +56,8 @@ dependencies {
 //    implementation("androidx.core:core-ktx:1.9.0")
 //    implementation("androidx.appcompat:appcompat:1.7.0")
 //    implementation("com.google.android.material:material:1.12.0")
-//    testImplementation("junit:junit:4.13.2")
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.14.1")
 //    androidTestImplementation("androidx.test.ext:junit:1.2.1")
 //    androidTestImplementation("androidx.test.espresso:espresso-core:3.6.1")
     implementation("com.facebook.android:facebook-android-sdk:17.0.2")

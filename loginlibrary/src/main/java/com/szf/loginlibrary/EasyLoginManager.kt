@@ -9,7 +9,6 @@ import com.facebook.login.LoginManager
 import com.facebook.login.LoginResult
 import com.google.android.gms.auth.api.signin.*
 import com.google.android.gms.common.api.ApiException
-import java.lang.ref.WeakReference
 
 
 class EasyLoginManager private constructor(context: Context) {
@@ -18,9 +17,11 @@ class EasyLoginManager private constructor(context: Context) {
         Google, Facebook
     }
 
-    private val callbackManager: CallbackManager = CallbackManager.Factory.create()
+    private val facebookCallbacks by lazy { CallbackManager.Factory.create() }
+    private var facebookEnabled = true
+    private var facebookRegistered = false
     private var googleSignInClient: GoogleSignInClient? = null
-    private var loginCallback:LoginCallback? = null
+    private var loginCallback: LoginCallback? = null
 
     companion object {
         private const val GOOGLE_LOGIN_REQUEST_CODE = 901
@@ -35,27 +36,30 @@ class EasyLoginManager private constructor(context: Context) {
 
     }
 
-    init {
-        registerFacebookCallback()
-    }
-
-    fun setLoginCallBack(callback: LoginCallback) {
-        this.loginCallback = callback
+    /**
+     * Bind on each login screen creation, before Android can deliver a pending login result.
+     * The original one-argument API keeps working for apps configured for both providers.
+     */
+    @JvmOverloads
+    fun setLoginCallBack(callback: LoginCallback, enableFacebook: Boolean = true) {
+        loginCallback = callback
+        facebookEnabled = enableFacebook
+        if (enableFacebook) registerFacebookCallback()
     }
 
     fun destroy() {
         this.loginCallback = null
     }
 
-    fun getCallbackManager(): CallbackManager = callbackManager
+    fun getCallbackManager(): CallbackManager = facebookCallbacks
 
     // ========================= Facebook 登录 =========================
     fun registerFacebookCallback() {
+        if (!facebookEnabled || facebookRegistered || !FacebookSdk.isInitialized()) return
         LoginManager.getInstance()
-            .registerCallback(callbackManager, object : FacebookCallback<LoginResult> {
+            .registerCallback(facebookCallbacks, object : FacebookCallback<LoginResult> {
                 override fun onSuccess(loginResult: LoginResult) {
                     val token = loginResult.accessToken?.token
-                    Log.d("FACEBOOK", "Success accessToken=$token")
                     token?.let { loginCallback?.onSuccess(LoginData.Facebook(it)) }
                 }
 
@@ -72,14 +76,25 @@ class EasyLoginManager private constructor(context: Context) {
                     loginCallback?.onError(error.localizedMessage ?: "Facebook login error")
                 }
             })
+        facebookRegistered = true
     }
 
     fun facebookLogin(activity: Activity) {
+        if (!facebookEnabled) {
+            loginCallback?.onError("Facebook login is disabled")
+            return
+        }
+        // The host may initialize Facebook after binding the screen callback.
+        registerFacebookCallback()
+        if (!facebookRegistered) {
+            loginCallback?.onError("Facebook SDK is not initialized")
+            return
+        }
         LoginManager.getInstance().logInWithReadPermissions(activity, listOf("public_profile"))
     }
 
     fun facebookLogout() {
-        LoginManager.getInstance().logOut()
+        if (facebookEnabled && FacebookSdk.isInitialized()) LoginManager.getInstance().logOut()
     }
 
     // ========================= Google 登录 =========================
@@ -107,7 +122,10 @@ class EasyLoginManager private constructor(context: Context) {
     fun handleActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         when (requestCode) {
             GOOGLE_LOGIN_REQUEST_CODE -> handleGoogleSignInResult(data)
-            else -> callbackManager.onActivityResult(requestCode, resultCode, data)
+            else -> if (facebookEnabled) {
+                registerFacebookCallback()
+                if (facebookRegistered) facebookCallbacks.onActivityResult(requestCode, resultCode, data)
+            }
         }
     }
 
